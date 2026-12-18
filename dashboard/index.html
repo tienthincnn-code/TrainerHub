@@ -175,6 +175,7 @@ dialog .in{padding:22px}
 .menu-btn{display:none}
 #login{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:var(--bg);padding:16px}
 #login[hidden]{display:none}
+#login form[hidden]{display:none}
 #login form{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px;width:min(400px,100%);display:grid;gap:12px}
 #login h2{color:var(--g2);font-size:22px}#login input{width:100%;height:44px;font-size:16px}
 .src{display:inline-block;font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;margin-left:6px;vertical-align:middle}
@@ -213,7 +214,7 @@ dialog .in{padding:22px}
 </nav>
 <main id="app"></main>
 </div>
-<div id="login" hidden><form id="loginForm"><div class="brand" style="padding:0"><div class="logo">TC</div><div><b>OPPO TRAINER HUB</b><small>Miền Bắc 2</small></div></div><h2>Đăng nhập</h2><div class="sub" style="margin:0">Dùng email được cấp trong Supabase của team.</div><input type="email" id="lgEmail" placeholder="Email" autocomplete="username" required aria-label="Email"><input type="password" id="lgPass" placeholder="Mật khẩu" autocomplete="current-password" required aria-label="Mật khẩu"><button class="btn p" type="submit" style="height:44px">Đăng nhập</button><button class="btn" type="button" id="demoBtn">Xem bản mẫu (dữ liệu giả lập)</button><div id="lgMsg" class="sub" style="margin:0;color:var(--red)"></div></form></div>
+<div id="login" hidden><form id="loginForm"><div class="brand" style="padding:0"><div class="logo">TC</div><div><b>OPPO TRAINER HUB</b><small>Miền Bắc 2</small></div></div><h2>Đăng nhập</h2><div class="sub" style="margin:0">Dùng email được cấp trong Supabase của team.</div><input type="email" id="lgEmail" placeholder="Email" autocomplete="username" required aria-label="Email"><input type="password" id="lgPass" placeholder="Mật khẩu" autocomplete="current-password" required aria-label="Mật khẩu"><button class="btn p" type="submit" style="height:44px">Đăng nhập</button><button class="btn" type="button" id="demoBtn">Xem bản mẫu (dữ liệu giả lập)</button><button class="btn" type="button" id="forgotBtn" style="border:0;background:none;color:var(--g);height:auto">Quên mật khẩu / lần đầu đăng nhập?</button><div id="lgMsg" class="sub" style="margin:0;color:var(--red)"></div></form><form id="pwForm" hidden><div class="brand" style="padding:0"><div class="logo">TC</div><div><b>OPPO TRAINER HUB</b><small>Miền Bắc 2</small></div></div><h2>Đặt mật khẩu</h2><div class="sub" style="margin:0">Tạo mật khẩu riêng để đăng nhập dashboard (tối thiểu 8 ký tự).</div><input type="password" id="pw1" placeholder="Mật khẩu mới" autocomplete="new-password" minlength="8" required aria-label="Mật khẩu mới"><input type="password" id="pw2" placeholder="Nhập lại mật khẩu" autocomplete="new-password" minlength="8" required aria-label="Nhập lại mật khẩu"><button class="btn p" type="submit" style="height:44px">Lưu mật khẩu</button><div id="pwMsg" class="sub" style="margin:0;color:var(--red)"></div></form></div>
 <dialog id="dlg"><div class="in" id="dlgIn"></div></dialog>
 <div class="toast" id="toast"></div>
 
@@ -535,14 +536,18 @@ $('#app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   if(b.id==='tplBtn')copy('Mã PG,Họ tên,Khu vực,Shop,Trainer,Sao,Thâm niên,Trạng thái\nPG00001,Nguyễn Thị Lan,HẢI PHÒNG,TGDĐ Lê Chân 1,Nguyễn Văn An,3,14,Đang làm','Đã sao chép file mẫu — dán vào Excel/Notepad, lưu .csv');
   if(b.id==='resetBtn'){IMPORTED=null;try{['pgs','areas2','trainers2','camps','links'].forEach(k=>localStorage.removeItem('mb2_'+k))}catch(e){}AREAS=DEF_AREAS.slice();TRAINERS=DEF_TRAINERS.map(([n,a])=>({n,a:DEF_AREAS[a]}));CAMPS=DEF_CAMPS.slice();LINKS=DEF_LINKS.slice();load();render();toast('Đã về dữ liệu mẫu')}
 });
+const AUTH_TYPE=(/type=(invite|recovery|signup|magiclink)/.exec(location.hash)||[])[1];
 async function boot(){
   if(!window.supabase){return}
   sb=window.supabase.createClient(SB_URL,SB_KEY);
   const {data:{session}}=await sb.auth.getSession();
+  if(session&&AUTH_TYPE){history.replaceState(null,'',location.pathname);$('#loginForm').hidden=true;$('#pwForm').hidden=false;$('#login').hidden=false;return}
   if(session){try{await fetchLive()}catch(e){toast('Lỗi tải dữ liệu: '+e.message)}load();render();return}
   $('#login').hidden=false;
 }
 $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();if(!sb){$('#lgMsg').textContent='Không tải được thư viện đăng nhập.';return}$('#lgMsg').textContent='Đang đăng nhập…';const{error}=await sb.auth.signInWithPassword({email:$('#lgEmail').value.trim(),password:$('#lgPass').value});if(error){$('#lgMsg').textContent='Sai email hoặc mật khẩu.';return}$('#lgPass').value='';$('#lgMsg').textContent='';$('#login').hidden=true;try{await fetchLive()}catch(err){toast('Lỗi tải dữ liệu: '+err.message)}load();render()});
+$('#forgotBtn').addEventListener('click',async()=>{const em=$('#lgEmail').value.trim();if(!em){$('#lgMsg').textContent='Nhập email trước, rồi bấm lại.';return}if(!sb)return;const{error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});$('#lgMsg').textContent=error?'Không gửi được: '+error.message:'Đã gửi email đặt mật khẩu. Mở email và bấm vào link.'});
+$('#pwForm').addEventListener('submit',async e=>{e.preventDefault();const a=$('#pw1').value,b=$('#pw2').value;if(a!==b){$('#pwMsg').textContent='Hai mật khẩu không khớp.';return}$('#pwMsg').textContent='Đang lưu…';const{error}=await sb.auth.updateUser({password:a});if(error){$('#pwMsg').textContent='Lỗi: '+error.message;return}$('#pw1').value=$('#pw2').value='';$('#login').hidden=true;toast('Đã lưu mật khẩu');try{await fetchLive()}catch(err){toast('Lỗi tải dữ liệu: '+err.message)}load();render()});
 $('#demoBtn').addEventListener('click',()=>{$('#login').hidden=true});
 $('#logoutBtn').addEventListener('click',async()=>{if(sb)await sb.auth.signOut();location.reload()});
 load();render();boot();
