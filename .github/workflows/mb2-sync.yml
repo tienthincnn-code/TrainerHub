@@ -1,0 +1,20 @@
+name: Dong bo du lieu MB2
+on:
+  schedule:
+    - cron: '0 23 * * *'   # 6:00 sáng giờ Việt Nam mỗi ngày
+  workflow_dispatch: {}
+jobs:
+  otraining:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node mb2-sync/otraining.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          OTRAINING_USERNAME: ${{ secrets.OTRAINING_USERNAME }}
+          OTRAINING_PASSWORD: ${{ secrets.OTRAINING_PASSWORD }}
