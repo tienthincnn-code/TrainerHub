@@ -1,0 +1,28 @@
+name: Dong bo KPI OCS MB2
+on:
+  schedule:
+    - cron: '0 23 * * *'    # 6:00 sáng giờ VN mỗi ngày -> cập nhật tháng đang chạy
+    - cron: '50 16 * * *'   # 23:50 giờ VN -> chốt số liệu vào ngày cuối tháng
+  workflow_dispatch: {}
+jobs:
+  ocs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Lịch 23:50 VN chạy chế độ chốt cuối tháng; còn lại là cập nhật hằng ngày.
+      MODE: ${{ github.event.schedule == '50 16 * * *' && 'finalize' || 'daily' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Cai Playwright + Chromium
+        run: |
+          npm install playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Chay dong bo OCS
+        run: node mb2-sync/ocs-sync.mjs
+        env:
+          MODE: ${{ env.MODE }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
