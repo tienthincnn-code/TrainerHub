@@ -72,8 +72,12 @@ async function main() {
   console.log(`OCS ${month} (${MODE}): KPI ${kpi.length} dòng (MB2 đạt ${d.kpiTot && d.kpiTot.datKpi}), tiến độ ${prog.length} dòng (MB2 cần xử lý ${d.progTot && d.progTot.canCanThiep}).`);
   if (!kpi.length) throw new Error('Không trích được KPI nào');
   await upsert(SB_URL, SB_KEY, 'mb2_ocs', kpi);
-  if (prog.length) await upsert(SB_URL, SB_KEY, 'mb2_ocs_progress', prog);
-  console.log(`Đã ghi mb2_ocs (${kpi.length}) + mb2_ocs_progress (${prog.length}) cho kỳ ${month}.`);
+  let progOk = 0;
+  if (prog.length) {
+    try { await upsert(SB_URL, SB_KEY, 'mb2_ocs_progress', prog); progOk = prog.length; }
+    catch (e) { console.log('CẢNH BÁO: chưa ghi được tiến độ (bảng mb2_ocs_progress có thể chưa tạo): ' + e.message); }
+  }
+  console.log(`Đã ghi mb2_ocs (${kpi.length}) + mb2_ocs_progress (${progOk}) cho kỳ ${month}.`);
 }
 
 main().catch(e => { console.error('THẤT BẠI:', e.message); process.exit(1); });
