@@ -1,0 +1,111 @@
+// Đồng bộ KPI Coaching Trainer MB2 vào Supabase (bảng mb2_kpi_coaching).
+// Nguồn: app "OPPO Training KPI" (Apps Script, có ĐĂNG NHẬP RIÊNG). Playwright headless tự đăng nhập
+// bằng secret COACHING_USERNAME / COACHING_PASSWORD rồi gọi RPC getKpiFinalExportV25 lấy KPI cuối kỳ.
+// Chạy bởi GitHub Actions. Không in dữ liệu cá nhân ra log.
+//
+// Người đăng nhập là Trainer Leader MB2 -> dữ liệu export đã chỉ gồm MB2.
+// PERIOD mặc định = tháng hiện tại (giờ VN, dạng YYYY-MM); có thể ép qua env PERIOD.
+import { chromium } from 'playwright';
+
+const COACH_URL = process.env.COACH_URL
+  || 'https://script.google.com/macros/s/AKfycbzwcwKGCoFcDqkJkY7AsqZovFNL7xf6uG-FfgNJAIkPXTMIjDSYI7xj2UvudB547ffy/exec';
+const need = k => { const v = process.env[k]; if (!v) throw new Error(`Thiếu secret ${k}`); return v; };
+
+function vnMonth() {
+  const d = new Date(Date.now() + 7 * 3600 * 1000);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+function vnDate() {
+  const d = new Date(Date.now() + 7 * 3600 * 1000);
+  return d.toISOString().slice(0, 10);
+}
+const numOrNull = v => (v === null || v === undefined || v === '' ? null : Number(v));
+
+async function fetchKpi(period, user, pass) {
+  const b = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  try {
+    const pg = await (await b.newContext()).newPage();
+    await pg.goto(COACH_URL, { waitUntil: 'domcontentloaded', timeout: 90000 });
+    // Tìm iframe sandbox chứa app (có ô đăng nhập)
+    let fr = null;
+    for (let i = 0; i < 30 && !fr; i++) {
+      await pg.waitForTimeout(2000);
+      for (const f of pg.frames()) {
+        const has = await f.evaluate(() => !!document.getElementById('loginUser') || !!window.localStorage.getItem('OPPO_KPI_UNIFIED_TOKEN')).catch(() => false);
+        if (has) { fr = f; break; }
+      }
+    }
+    if (!fr) throw new Error('Không thấy khung app Coaching');
+
+    // Đăng nhập nếu chưa có token
+    const hasToken = await fr.evaluate(() => !!window.localStorage.getItem('OPPO_KPI_UNIFIED_TOKEN')).catch(() => false);
+    if (!hasToken) {
+      await fr.fill('#loginUser', user);
+      await fr.fill('#loginPass', pass);
+      await fr.press('#loginPass', 'Enter');
+      // chờ token xuất hiện
+      let ok = false;
+      for (let i = 0; i < 30 && !ok; i++) {
+        await pg.waitForTimeout(2000);
+        ok = await fr.evaluate(() => !!window.localStorage.getItem('OPPO_KPI_UNIFIED_TOKEN')).catch(() => false);
+      }
+      if (!ok) throw new Error('Đăng nhập Coaching thất bại (sai tài khoản/mật khẩu hoặc có xác thực thêm)');
+    }
+
+    // Gọi RPC export KPI cuối kỳ
+    const out = await fr.evaluate(async (p) => {
+      const tok = window.localStorage.getItem('OPPO_KPI_UNIFIED_TOKEN');
+      const call = () => new Promise((resolve, reject) => {
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(e => reject(new Error(e && e.message || String(e))))
+          .getKpiFinalExportV25(tok, p);
+      });
+      try { const d = await call(); return { ok: true, rows: (d && d.rows) || [], regions: [...new Set(((d && d.rows) || []).map(r => r.region))] }; }
+      catch (e) { return { ok: false, err: e.message }; }
+    }, period);
+    if (!out.ok) throw new Error('RPC getKpiFinalExportV25 lỗi: ' + out.err);
+    return out;
+  } finally { await b.close(); }
+}
+
+async function main() {
+  const SB_URL = need('SUPABASE_URL').replace(/\/$/, '');
+  const SB_KEY = need('SUPABASE_SECRET_KEY');
+  const user = need('COACHING_USERNAME');
+  const pass = need('COACHING_PASSWORD');
+  const period = process.env.PERIOD || vnMonth();
+  const snap = vnDate();
+
+  const { rows, regions } = await fetchKpi(period, user, pass);
+  console.log(`Coaching ${period}: ${rows.length} trainer; miền trong export: ${JSON.stringify(regions)}`);
+  if (!rows.length) { console.log('Chưa có dữ liệu KPI cuối kỳ cho kỳ này -> bỏ qua (chưa phát hành/chốt).'); return; }
+
+  const recs = rows.map(r => ({
+    period, snap_date: snap,
+    username: r.trainerUsername || null,
+    trainer: r.trainerName || null,
+    region: 'MB2',
+    area: r.area || null,
+    new_actual: numOrNull(r.newActual), new_target: numOrNull(r.newTarget), new_rate: numOrNull(r.newRate),
+    zero_actual: numOrNull(r.zeroActual), zero_target: numOrNull(r.zeroTarget), zero_rate: numOrNull(r.zeroRate),
+    avg_rate: numOrNull(r.avgRate),
+    status: r.status || null,
+    trainer_confirm: r.trainerConfirmedAt || null,
+    leader_close: r.leaderClosedAt || null,
+    imported_at: new Date().toISOString(), imported_by: 'auto',
+  }));
+
+  // Idempotent theo (period, snap_date): xoá snapshot hôm nay rồi chèn lại (giữ snapshot các ngày trước để dashboard so delta).
+  const delUrl = `${SB_URL}/rest/v1/mb2_kpi_coaching?period=eq.${encodeURIComponent(period)}&snap_date=eq.${snap}`;
+  const delRes = await fetch(delUrl, { method: 'DELETE', headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, Prefer: 'return=minimal' } });
+  if (!delRes.ok) throw new Error(`Supabase DELETE lỗi ${delRes.status}: ${(await delRes.text()).slice(0, 200)}`);
+
+  const insRes = await fetch(`${SB_URL}/rest/v1/mb2_kpi_coaching`, {
+    method: 'POST',
+    headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify(recs),
+  });
+  if (!insRes.ok) throw new Error(`Supabase INSERT lỗi ${insRes.status}: ${(await insRes.text()).slice(0, 300)}`);
+  console.log(`Đã ghi ${recs.length} dòng vào mb2_kpi_coaching (kỳ ${period}, snap ${snap}).`);
+}
+
+main().catch(e => { console.error('THẤT BẠI:', e.message); process.exit(1); });

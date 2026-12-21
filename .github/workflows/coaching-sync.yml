@@ -1,0 +1,31 @@
+name: Dong bo KPI Coaching MB2
+on:
+  schedule:
+    - cron: '50 16 * * *'   # 23:50 giờ VN mỗi ngày; lần chạy ngày cuối tháng = chốt số liệu tháng
+  workflow_dispatch:
+    inputs:
+      period:
+        description: 'Ky YYYY-MM (bo trong de lay thang hien tai)'
+        required: false
+        default: ''
+jobs:
+  coaching:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Cai Playwright + Chromium
+        run: |
+          npm install playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Chay dong bo Coaching
+        run: node mb2-sync/coaching-sync.mjs
+        env:
+          PERIOD: ${{ github.event.inputs.period }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          COACHING_USERNAME: ${{ secrets.COACHING_USERNAME }}
+          COACHING_PASSWORD: ${{ secrets.COACHING_PASSWORD }}
