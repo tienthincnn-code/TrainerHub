@@ -67,3 +67,24 @@ create policy "mb2 xem" on public.mb2_market_summary for select to authenticated
 
 -- Các bảng còn lại không có cột khu vực (mb2_ocs_tabs, mb2_media_programs, mb2_kpi_target,
 -- mb2_test_online, mb2_sync_log, mb2_admins) = số cấp MB2/chiến dịch, trainer vẫn đọc (rollup vùng).
+
+-- Bổ sung 22/12: khoá nốt 2 bảng còn rò theo khu vực.
+-- mb2_ocs_tabs: JSON 7 tab cả MB2 (có bảng con theo khu vực) -> KHÔNG có cột area để lọc,
+--   nên chặn hẳn trainer (giao diện trainer không dùng khối này, chỉ hiện tóm tắt khu vực).
+-- mb2_kpi_target: có cột trainer (theo người) -> lọc theo khu vực của trainer đó.
+create or replace function public.mb2_can_see_trainer(tname text) returns boolean
+language sql stable security definer set search_path=public as $$
+  select case when public.mb2_trainer_area() is null then true
+    else exists(select 1 from public.mb2_trainers t where t.name=tname and public.mb2_can_see_area(t.area))
+  end
+$$;
+grant execute on function public.mb2_can_see_trainer(text) to authenticated;
+
+drop policy if exists "mb2 xem" on public.mb2_ocs_tabs;
+create policy "mb2 xem" on public.mb2_ocs_tabs for select to authenticated using (public.mb2_trainer_area() is null);
+
+drop policy if exists "mb2 xem" on public.mb2_kpi_target;
+create policy "mb2 xem" on public.mb2_kpi_target for select to authenticated using (public.mb2_can_see_trainer(trainer));
+
+-- Để MB2-wide (không có cột khu vực/người): mb2_media_programs (metadata chiến dịch),
+-- mb2_test_online (tổng theo chủ đề), mb2_sync_log (log đồng bộ), mb2_admins (email admin).
