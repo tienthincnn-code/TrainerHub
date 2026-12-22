@@ -104,6 +104,24 @@ async function run() {
           console.log(`  >> ${k}:`, Array.isArray(v) ? ('[array ' + v.length + '] e0=' + JSON.stringify(v[0]).slice(0, 300)) : JSON.stringify(v).slice(0, 500));
         }
       }
+      // DUMP chi tiết để chốt cách gộp (không in tên/tài khoản cá nhân)
+      if (region.duAn && region.duAn.kv) {
+        const areas = Object.keys(region.duAn.kv);
+        console.log('duAn.kv areas:', areas.join(','));
+        const a0 = region.duAn.kv[areas[0]];
+        console.log('duAn.kv[0].so pg keys:', a0.so && a0.so.pg ? Object.keys(a0.so.pg).join(',') : '(none)');
+        console.log('duAn.kv[0].so tr keys:', a0.so && a0.so.tr ? Object.keys(a0.so.tr).join(',') : '(none)');
+        console.log('duAn.kv[0] top keys:', Object.keys(a0).join(','));
+      }
+      if (region.sis) {
+        console.log('sis top keys:', Object.keys(region.sis).join(','));
+        const sh = region.sis.shops || [];
+        console.log('sis shops count:', sh.length);
+        if (sh[0]) { const {pg, ...meta} = sh[0]; console.log('sis shop meta keys:', Object.keys(meta).join(','), '| pg[0] keys:', pg && pg[0] ? Object.keys(pg[0]).join(',') : '(none)'); }
+        const byKv = {}; for (const s of sh) { const k = s.kv || '?'; (byKv[k] = byKv[k] || { shops: 0, pg: 0 }); byKv[k].shops++; byKv[k].pg += (s.pg || []).length; }
+        console.log('sis theo kv:', JSON.stringify(byKv));
+        const nhoms = [...new Set(sh.map(s => s.nhom))]; console.log('sis nhom:', nhoms.join(','));
+      }
     } else {
       console.log('CHƯA parse được region từ RPC.');
     }
