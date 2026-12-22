@@ -11,6 +11,26 @@ const OCS_KV_URL = process.env.OCS_KV_URL
 const need = k => { const v = process.env[k]; if (!v) throw new Error(`Thiếu secret ${k}`); return v; };
 const n = v => (v === null || v === undefined ? 0 : Number(v) || 0);
 
+// Tách object dữ liệu vùng từ các response op.exec (Apps Script): bỏ tiền tố )]}',
+// JSON.parse mảng, rồi tìm chuỗi lồng nào parse ra object có 'ky' và ('duAn' hoặc 'shopInShop').
+function parseRegion(rpcList) {
+  for (const raw of rpcList) {
+    if (!raw || !raw.includes('duAn')) continue;
+    let txt = raw.replace(/^\)\]\}'/, '');
+    const i = txt.indexOf('['); if (i < 0) continue;
+    let arr; try { arr = JSON.parse(txt.slice(i)); } catch (e) { continue; }
+    let found = null;
+    (function walk(x) {
+      if (found) return;
+      if (typeof x === 'string') {
+        if (x.length > 100 && x.includes('duAn')) { try { const o = JSON.parse(x); if (o && typeof o === 'object' && (o.duAn || o.shopInShop || o.ky)) found = o; } catch (e) {} }
+      } else if (Array.isArray(x)) x.forEach(walk);
+    })(arr);
+    if (found) return found;
+  }
+  return null;
+}
+
 async function run() {
   const USER = need('OCS_KV_USERNAME');
   const PASS = need('OCS_KV_PASSWORD');
@@ -70,11 +90,20 @@ async function run() {
     console.log('TAB:', JSON.stringify(dump.tabs));
     console.log('GLOBAL dữ liệu (name -> keys):');
     for (const [nm, keys] of Object.entries(dump.cands)) console.log(`  ${nm}: ${Array.isArray(keys) ? keys.join(',') : keys}`);
-    const kw = ['duAn', 'duan', '15-31', '15–31', 'shopInShop', 'shop_in_shop', 'theoShop', 'duAnTet', 'Shop in shop'];
-    const hits = rpc.filter(t => kw.some(k => t.includes(k)));
-    console.log(`RPC: ${rpc.length}, có khóa dự án/shop: ${hits.length}`);
-    for (const h of hits.slice(0, 2)) console.log('  hit:', kw.filter(k => h.includes(k)).join(','), 'len', h.length, 'head', h.slice(0, 120).replace(/\s+/g, ' '));
-    console.log(dump.loggedIn ? 'ĐĂNG NHẬP KHU VỰC OK — đã thấy tab vùng.' : 'CHƯA thấy tab vùng — cần xem lại luồng/creds.');
+    // Phân tích RPC op.exec (JSON lồng 2 lớp) để lộ cấu trúc vùng
+    const region = parseRegion(rpc);
+    if (region) {
+      console.log('REGION keys:', Object.keys(region).join(','));
+      for (const k of Object.keys(region)) {
+        const v = region[k];
+        if (v && typeof v === 'object' && /duAn|duan|shop|sis|15/i.test(k)) {
+          console.log(`  >> ${k}:`, Array.isArray(v) ? ('[array ' + v.length + '] e0=' + JSON.stringify(v[0]).slice(0, 300)) : JSON.stringify(v).slice(0, 500));
+        }
+      }
+    } else {
+      console.log('CHƯA parse được region từ RPC.');
+    }
+    console.log(dump.loggedIn ? 'ĐĂNG NHẬP KHU VỰC OK — đã thấy tab vùng.' : 'CHƯA thấy tab vùng.');
   } finally { await b.close(); }
 }
 
