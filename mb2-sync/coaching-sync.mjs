@@ -87,17 +87,18 @@ async function fetchKpi(period, user, pass) {
       }
     }
 
-    // Gọi RPC export KPI cuối kỳ
+    // Gọi RPC KPI REALTIME (số app hiển thị trên màn hình, KHÔNG phải nút "Xuất dữ liệu" cuối kỳ).
+    // getKpiDashboard trả KPI đang chạy theo engine realtime (v48), gồm rows theo trainer + summary.
     const out = await fr.evaluate(async (p) => {
       const tok = window.localStorage.getItem('OPPO_KPI_UNIFIED_TOKEN');
       const call = () => new Promise((resolve, reject) => {
         google.script.run.withSuccessHandler(resolve).withFailureHandler(e => reject(new Error(e && e.message || String(e))))
-          .getKpiFinalExportV25(tok, p);
+          .getKpiDashboard(tok, p);
       });
-      try { const d = await call(); return { ok: true, rows: (d && d.rows) || [], regions: [...new Set(((d && d.rows) || []).map(r => r.region))] }; }
+      try { const d = await call(); return { ok: true, rows: (d && d.rows) || [], summaryAvg: d && d.summary ? d.summary.avgRate : null, regions: [...new Set(((d && d.rows) || []).map(r => r.region))] }; }
       catch (e) { return { ok: false, err: e.message }; }
     }, period);
-    if (!out.ok) throw new Error('RPC getKpiFinalExportV25 lỗi: ' + out.err);
+    if (!out.ok) throw new Error('RPC getKpiDashboard lỗi: ' + out.err);
     return out;
   } finally { await b.close(); }
 }
@@ -110,9 +111,9 @@ async function main() {
   const period = process.env.PERIOD || vnMonth();
   const snap = vnDate();
 
-  const { rows, regions } = await fetchKpi(period, user, pass);
-  console.log(`Coaching ${period}: ${rows.length} trainer; miền trong export: ${JSON.stringify(regions)}`);
-  if (!rows.length) { console.log('Chưa có dữ liệu KPI cuối kỳ cho kỳ này -> bỏ qua (chưa phát hành/chốt).'); return; }
+  const { rows, regions, summaryAvg } = await fetchKpi(period, user, pass);
+  console.log(`Coaching ${period} (realtime): ${rows.length} trainer; KPI TB app = ${summaryAvg}%; miền: ${JSON.stringify(regions)}`);
+  if (!rows.length) { console.log('Chưa có dữ liệu KPI realtime cho kỳ này -> bỏ qua.'); return; }
 
   const recs = rows.map(r => ({
     period, snap_date: snap,
