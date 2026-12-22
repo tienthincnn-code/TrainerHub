@@ -71,9 +71,9 @@ async function fetchKpi(period, user, pass) {
       for (const fn of cands) {
         const r = await fr.evaluate(async (a) => {
           const tok = window.localStorage.getItem('OPPO_KPI_UNIFIED_TOKEN');
-          const tryCall = args => new Promise((res, rej) => { try { window.google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(new Error(e && e.message || String(e))))[a.fn](...a.args); } catch (e) { rej(e); } });
+          const tryCall = callArgs => new Promise((res, rej) => { try { window.google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(new Error(e && e.message || String(e))))[a.fn](...callArgs); } catch (e) { rej(e); } });
           for (const args of [[tok, a.period], [tok], [tok, a.period, 'MB2']]) {
-            try { const d = await tryCall({ fn: a.fn, args }); return { argN: args.length, type: Array.isArray(d) ? 'array' : typeof d, top: d && typeof d === 'object' && !Array.isArray(d) ? Object.keys(d).slice(0, 40) : null, len: Array.isArray(d) ? d.length : (d && d.rows ? d.rows.length : null), rowKeys: (Array.isArray(d) ? d[0] : d && d.rows && d.rows[0]) ? Object.keys(Array.isArray(d) ? d[0] : d.rows[0]).slice(0, 40) : null }; }
+            try { const d = await tryCall(args); return { argN: args.length, type: Array.isArray(d) ? 'array' : typeof d, top: d && typeof d === 'object' && !Array.isArray(d) ? Object.keys(d).slice(0, 40) : null, len: Array.isArray(d) ? d.length : (d && d.rows ? d.rows.length : null), rowKeys: (Array.isArray(d) ? d[0] : d && d.rows && d.rows[0]) ? Object.keys(Array.isArray(d) ? d[0] : d.rows[0]).slice(0, 40) : null }; }
             catch (e) { if (!/argument|param|undefined is not|length/i.test(e.message)) return { err: e.message.slice(0, 80) }; }
           }
           return { err: 'all arg-combos failed' };
