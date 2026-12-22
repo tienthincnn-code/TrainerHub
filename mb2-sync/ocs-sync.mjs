@@ -70,7 +70,7 @@ async function scrape() {
             chuaTungDang: cbMien('chuaTungDang'),
             doiSoat: D.doiSoatNoiBo ? { soPhep: D.doiSoatNoiBo.soPhep, soDat: D.doiSoatNoiBo.soDat, dat: D.doiSoatNoiBo.dat } : null,
             // Tab Hiệu quả nội dung
-            hieuTot: mien(D.theoMien),
+            hieuTot: (D.theoMien || []).find(x => x.nhan === 'MB2'),
             hieuAreas: mct ? (mct.khuVuc || []).map(x => ({ nhan: x.nhan, views: x.views, likes: x.likes, comments: x.comments, shares: x.shares, video: x.video, soKenh: x.soKenh, tuongTacPct: x.tuongTacPct, coVideo: x.coVideoThangNay })) : [],
             tuongTacNguoi: D.tuongTacNguoi || null,
             // Tab Năng lực PG
