@@ -39,49 +39,42 @@ async function run() {
     await fr.fill('#kvpP', PASS);
     await fr.click('#kvpDn');
 
-    // chờ vùng nạp xong: tab "Dự án" hoặc "Shop in shop" xuất hiện, hoặc global dữ liệu vùng
-    let region = null;
-    for (let i = 0; i < 30 && !region; i++) {
+    // Sau đăng nhập sandbox có thể nạp lại thành frame MỚI → quét TẤT CẢ frame.
+    await pg.waitForTimeout(12000);
+    let dump = null;
+    for (let i = 0; i < 20 && !(dump && dump.loggedIn); i++) {
       await pg.waitForTimeout(2000);
-      region = await fr.evaluate(() => {
-        const g = (k) => { try { return eval(k); } catch (e) { return undefined; } };
-        // gom các global là object lớn, tìm object chứa dữ liệu vùng
-        const names = Object.getOwnPropertyNames(window);
-        const cands = {};
-        for (const nm of names) {
-          let v; try { v = window[nm]; } catch (e) { continue; }
-          if (v && typeof v === 'object' && !Array.isArray(v)) {
-            const keys = Object.keys(v);
-            if (keys.length >= 3) cands[nm] = keys.slice(0, 60);
+      for (const f of pg.frames()) {
+        const d = await f.evaluate(() => {
+          const tabs = [...document.querySelectorAll('.tab,button,[role=tab]')].map(e => (e.textContent || '').trim()).filter(Boolean);
+          const loggedIn = tabs.some(t => /Dự án|Shop in shop|Năng lực PG|Tổng quan khu vực/i.test(t));
+          // tìm global object dữ liệu vùng (đệ quy nông)
+          const g = (k) => { try { return eval(k); } catch (e) { return undefined; } };
+          const cands = {};
+          for (const nm of ['DATA', 'DATA_NHUNG', 'DATA_KV', 'DATA_VUNG', 'D', 'APP', 'STATE', 'duAn', 'shopInShop']) {
+            const v = g(nm);
+            if (v && typeof v === 'object') cands[nm] = Array.isArray(v) ? '[array ' + v.length + ']' : Object.keys(v).slice(0, 70);
           }
-        }
-        // phát hiện đăng nhập thành công: có tab text "Dự án" / "Shop in shop"
-        const tabs = [...document.querySelectorAll('.tab, button, [role=tab]')].map(e => (e.textContent || '').trim()).filter(Boolean);
-        const loggedIn = tabs.some(t => /Dự án|Shop in shop|Năng lực PG|Tổng quan khu vực/i.test(t));
-        const errTxt = (document.body.innerText.match(/sai|không đúng|thất bại|lỗi đăng nhập/i) || [])[0] || '';
-        return loggedIn || Object.keys(cands).length ? { loggedIn, tabs: tabs.slice(0, 20), cands, errTxt } : null;
-      }).catch(() => null);
-      if (region && region.loggedIn) break;
+          const body = (document.body.innerText || '');
+          const err = (body.match(/sai mật khẩu|sai tài khoản|không đúng|thất bại|đăng nhập không/i) || [])[0] || '';
+          return { host: location.host.slice(0, 50), tabs: tabs.slice(0, 20), loggedIn, cands, err, bodyHas: { duan: /Dự án 15|Dự án/i.test(body), sis: /Shop in shop/i.test(body) } };
+        }).catch(() => null);
+        if (d && (d.loggedIn || Object.keys(d.cands).length || d.bodyHas.duan || d.bodyHas.sis)) { dump = d; if (d.loggedIn) break; }
+      }
     }
-    if (!region) throw new Error('Không nạp được dữ liệu vùng sau đăng nhập');
-    if (region.errTxt) throw new Error('Đăng nhập khu vực có thể lỗi: ' + region.errTxt);
+    if (!dump) throw new Error('Không quét được frame nào sau đăng nhập');
+    if (dump.err) throw new Error('Đăng nhập khu vực lỗi: ' + dump.err);
 
-    // In cấu trúc để chốt cách trích (lần đầu). Không in giá trị dữ liệu cá nhân.
-    console.log('TAB vùng:', JSON.stringify(region.tabs));
-    console.log('GLOBAL objects (name -> keys):');
-    for (const [nm, keys] of Object.entries(region.cands)) console.log(`  ${nm}: ${keys.join(',')}`);
-    // soi RPC: liệt kê các khóa cấp cao xuất hiện, lọc liên quan dự án/shop
-    const kw = ['duAn', 'duan', '15-31', '15–31', 'shopInShop', 'shop_in_shop', 'shopInshop', 'sis', 'theoShop', 'duAnTet'];
+    console.log('FRAME host:', dump.host);
+    console.log('loggedIn(region tabs):', dump.loggedIn, '| bodyHas duan:', dump.bodyHas.duan, 'sis:', dump.bodyHas.sis);
+    console.log('TAB:', JSON.stringify(dump.tabs));
+    console.log('GLOBAL dữ liệu (name -> keys):');
+    for (const [nm, keys] of Object.entries(dump.cands)) console.log(`  ${nm}: ${Array.isArray(keys) ? keys.join(',') : keys}`);
+    const kw = ['duAn', 'duan', '15-31', '15–31', 'shopInShop', 'shop_in_shop', 'theoShop', 'duAnTet', 'Shop in shop'];
     const hits = rpc.filter(t => kw.some(k => t.includes(k)));
-    console.log(`RPC bắt được: ${rpc.length}, có khóa dự án/shop: ${hits.length}`);
-    for (const h of hits.slice(0, 3)) {
-      const found = kw.filter(k => h.includes(k));
-      console.log('  RPC hit keys:', found.join(','), ' len=', h.length);
-    }
-
-    // TODO sau khi biết cấu trúc: trích MB2 cho 'duan' & 'sis' rồi upsert mb2_ocs_tabs.
-    // Tạm thời chưa ghi để tránh ghi rác; chỉ xác nhận đăng nhập + lộ cấu trúc.
-    console.log('ĐĂNG NHẬP KHU VỰC OK. Chờ chốt cấu trúc 2 tab để thêm phần trích + ghi.');
+    console.log(`RPC: ${rpc.length}, có khóa dự án/shop: ${hits.length}`);
+    for (const h of hits.slice(0, 2)) console.log('  hit:', kw.filter(k => h.includes(k)).join(','), 'len', h.length, 'head', h.slice(0, 120).replace(/\s+/g, ' '));
+    console.log(dump.loggedIn ? 'ĐĂNG NHẬP KHU VỰC OK — đã thấy tab vùng.' : 'CHƯA thấy tab vùng — cần xem lại luồng/creds.');
   } finally { await b.close(); }
 }
 
