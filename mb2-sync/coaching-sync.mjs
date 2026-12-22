@@ -73,7 +73,12 @@ async function fetchKpi(period, user, pass) {
           const tok = window.localStorage.getItem('OPPO_KPI_UNIFIED_TOKEN');
           const tryCall = callArgs => new Promise((res, rej) => { try { window.google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(new Error(e && e.message || String(e))))[a.fn](...callArgs); } catch (e) { rej(e); } });
           for (const args of [[tok, a.period], [tok], [tok, a.period, 'MB2']]) {
-            try { const d = await tryCall(args); return { argN: args.length, type: Array.isArray(d) ? 'array' : typeof d, top: d && typeof d === 'object' && !Array.isArray(d) ? Object.keys(d).slice(0, 40) : null, len: Array.isArray(d) ? d.length : (d && d.rows ? d.rows.length : null), rowKeys: (Array.isArray(d) ? d[0] : d && d.rows && d.rows[0]) ? Object.keys(Array.isArray(d) ? d[0] : d.rows[0]).slice(0, 40) : null }; }
+            try {
+              const d = await tryCall(args);
+              const row0 = (Array.isArray(d) ? d[0] : d && d.rows && d.rows[0]) || null;
+              const numOnly = o => o ? Object.fromEntries(Object.entries(o).filter(([k, v]) => typeof v === 'number' || (typeof v === 'string' && /^-?\d+(\.\d+)?%?$/.test(v)))) : null;
+              return { argN: args.length, len: Array.isArray(d) ? d.length : (d && d.rows ? d.rows.length : null), summary: d && d.summary && typeof d.summary === 'object' ? numOnly(d.summary) : null, row0num: numOnly(row0), rowKeys: row0 ? Object.keys(row0).slice(0, 40) : null };
+            }
             catch (e) { if (!/argument|param|undefined is not|length/i.test(e.message)) return { err: e.message.slice(0, 80) }; }
           }
           return { err: 'all arg-combos failed' };
