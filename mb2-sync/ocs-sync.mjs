@@ -82,6 +82,8 @@ async function scrape() {
       }
     }
     if (!data) throw new Error('Không đọc được dữ liệu OCS (object DATA chưa sẵn sàng)');
+    // theoSP (Sell-out) đến qua response mạng, có thể sau khi DATA sẵn sàng — chờ thêm tối đa ~20s
+    for (let i = 0; i < 10 && !theoSP; i++) await pg.waitForTimeout(2000);
     // Sell-out: lọc MB2 từ theoSP.reno17
     let sellout = null;
     if (theoSP && theoSP.reno17) {
