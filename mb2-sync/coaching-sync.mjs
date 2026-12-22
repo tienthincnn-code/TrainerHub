@@ -65,6 +65,22 @@ async function fetchKpi(period, user, pass) {
       }).catch(e => ['ERR ' + e.message]);
       console.log('COACH RPC fns:', JSON.stringify(fns));
     }
+    if (process.env.COACH_PROBE) {
+      const cands = (process.env.COACH_PROBE || '').split(',').filter(Boolean);
+      const period = process.env.PERIOD || `${new Date(Date.now() + 7 * 3600e3).getUTCFullYear()}-${String(new Date(Date.now() + 7 * 3600e3).getUTCMonth() + 1).padStart(2, '0')}`;
+      for (const fn of cands) {
+        const r = await fr.evaluate(async (a) => {
+          const tok = window.localStorage.getItem('OPPO_KPI_UNIFIED_TOKEN');
+          const tryCall = args => new Promise((res, rej) => { try { window.google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(new Error(e && e.message || String(e))))[a.fn](...a.args); } catch (e) { rej(e); } });
+          for (const args of [[tok, a.period], [tok], [tok, a.period, 'MB2']]) {
+            try { const d = await tryCall({ fn: a.fn, args }); return { argN: args.length, type: Array.isArray(d) ? 'array' : typeof d, top: d && typeof d === 'object' && !Array.isArray(d) ? Object.keys(d).slice(0, 40) : null, len: Array.isArray(d) ? d.length : (d && d.rows ? d.rows.length : null), rowKeys: (Array.isArray(d) ? d[0] : d && d.rows && d.rows[0]) ? Object.keys(Array.isArray(d) ? d[0] : d.rows[0]).slice(0, 40) : null }; }
+            catch (e) { if (!/argument|param|undefined is not|length/i.test(e.message)) return { err: e.message.slice(0, 80) }; }
+          }
+          return { err: 'all arg-combos failed' };
+        }, { fn, period }).catch(e => ({ err: e.message.slice(0, 80) }));
+        console.log(`PROBE ${fn}:`, JSON.stringify(r));
+      }
+    }
 
     // Gọi RPC export KPI cuối kỳ
     const out = await fr.evaluate(async (p) => {

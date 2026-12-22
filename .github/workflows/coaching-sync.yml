@@ -12,6 +12,10 @@ on:
         description: 'Dat 1 de liet ke RPC (dò nguon realtime)'
         required: false
         default: ''
+      probe:
+        description: 'Danh sach ham RPC de thu, ngan cach dau phay'
+        required: false
+        default: ''
 jobs:
   coaching:
     runs-on: ubuntu-latest
@@ -30,6 +34,7 @@ jobs:
         env:
           PERIOD: ${{ github.event.inputs.period }}
           COACH_DISCOVER: ${{ github.event.inputs.discover }}
+          COACH_PROBE: ${{ github.event.inputs.probe }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           COACHING_USERNAME: ${{ secrets.COACHING_USERNAME }}
