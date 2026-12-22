@@ -1,0 +1,25 @@
+name: Dong bo OCS khu vuc MB2 (2 tab login)
+on:
+  schedule:
+    - cron: '10 23 * * *'   # 6:10 sáng giờ VN mỗi ngày (sau ocs-sync)
+  workflow_dispatch: {}
+jobs:
+  ocskv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Cai Playwright + Chromium
+        run: |
+          npm install playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Chay dong bo OCS khu vuc
+        run: node mb2-sync/ocs-kv-sync.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          OCS_KV_USERNAME: ${{ secrets.OCS_KV_USERNAME }}
+          OCS_KV_PASSWORD: ${{ secrets.OCS_KV_PASSWORD }}
