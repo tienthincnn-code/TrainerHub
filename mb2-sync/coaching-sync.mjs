@@ -52,6 +52,20 @@ async function fetchKpi(period, user, pass) {
       if (!ok) throw new Error('Đăng nhập Coaching thất bại (sai tài khoản/mật khẩu hoặc có xác thực thêm)');
     }
 
+    // DÒ: liệt kê các hàm google.script.run app dùng (tìm nguồn realtime thay cho export)
+    if (process.env.COACH_DISCOVER) {
+      const fns = await fr.evaluate(() => {
+        const src = [...document.scripts].map(s => s.textContent || '').join('\n') + document.documentElement.innerHTML;
+        const set = new Set(); let m;
+        const re = /\.run(?:\.[a-zA-Z]+\([^)]*\))*\.([a-zA-Z0-9_]+)\s*\(/g;
+        while ((m = re.exec(src))) set.add(m[1]);
+        const re2 = /\b(get[A-Za-z0-9_]*(?:Kpi|Dashboard|Realtime|Live|Coaching)[A-Za-z0-9_]*)\b/g;
+        while ((m = re2.exec(src))) set.add(m[1]);
+        return [...set].slice(0, 80);
+      }).catch(e => ['ERR ' + e.message]);
+      console.log('COACH RPC fns:', JSON.stringify(fns));
+    }
+
     // Gọi RPC export KPI cuối kỳ
     const out = await fr.evaluate(async (p) => {
       const tok = window.localStorage.getItem('OPPO_KPI_UNIFIED_TOKEN');
