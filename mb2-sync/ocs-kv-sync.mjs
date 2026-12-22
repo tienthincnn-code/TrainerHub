@@ -20,11 +20,15 @@ function parseRegion(rpcList) {
     const i = txt.indexOf('['); if (i < 0) continue;
     let arr; try { arr = JSON.parse(txt.slice(i)); } catch (e) { continue; }
     let found = null;
+    const tryObj = s => { // parse chuỗi JSON lồng tối đa 3 lớp cho tới khi ra object
+      let v = s;
+      for (let k = 0; k < 3 && typeof v === 'string'; k++) { try { v = JSON.parse(v); } catch (e) { return null; } }
+      return (v && typeof v === 'object' && !Array.isArray(v) && (v.duAn || v.shopInShop || v.ky)) ? v : null;
+    };
     (function walk(x) {
       if (found) return;
-      if (typeof x === 'string') {
-        if (x.length > 100 && x.includes('duAn')) { try { const o = JSON.parse(x); if (o && typeof o === 'object' && (o.duAn || o.shopInShop || o.ky)) found = o; } catch (e) {} }
-      } else if (Array.isArray(x)) x.forEach(walk);
+      if (typeof x === 'string') { if (x.length > 100 && x.includes('duAn')) { const o = tryObj(x); if (o) found = o; } }
+      else if (Array.isArray(x)) x.forEach(walk);
     })(arr);
     if (found) return found;
   }
