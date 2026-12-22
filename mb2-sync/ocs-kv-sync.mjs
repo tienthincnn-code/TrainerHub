@@ -89,44 +89,53 @@ async function run() {
     if (!dump) throw new Error('Không quét được frame nào sau đăng nhập');
     if (dump.err) throw new Error('Đăng nhập khu vực lỗi: ' + dump.err);
 
-    console.log('FRAME host:', dump.host);
-    console.log('loggedIn(region tabs):', dump.loggedIn, '| bodyHas duan:', dump.bodyHas.duan, 'sis:', dump.bodyHas.sis);
-    console.log('TAB:', JSON.stringify(dump.tabs));
-    console.log('GLOBAL dữ liệu (name -> keys):');
-    for (const [nm, keys] of Object.entries(dump.cands)) console.log(`  ${nm}: ${Array.isArray(keys) ? keys.join(',') : keys}`);
-    // Phân tích RPC op.exec (JSON lồng 2 lớp) để lộ cấu trúc vùng
+    if (!dump.loggedIn) console.log('CẢNH BÁO: chưa thấy tab vùng rõ ràng, vẫn thử đọc dữ liệu.');
+
     const region = parseRegion(rpc);
-    if (region) {
-      console.log('REGION keys:', Object.keys(region).join(','));
-      for (const k of Object.keys(region)) {
-        const v = region[k];
-        if (v && typeof v === 'object' && /duAn|duan|shop|sis|15/i.test(k)) {
-          console.log(`  >> ${k}:`, Array.isArray(v) ? ('[array ' + v.length + '] e0=' + JSON.stringify(v[0]).slice(0, 300)) : JSON.stringify(v).slice(0, 500));
-        }
-      }
-      // DUMP chi tiết để chốt cách gộp (không in tên/tài khoản cá nhân)
-      if (region.duAn && region.duAn.kv) {
-        const areas = Object.keys(region.duAn.kv);
-        console.log('duAn.kv areas:', areas.join(','));
-        const a0 = region.duAn.kv[areas[0]];
-        console.log('duAn.kv[0].so pg keys:', a0.so && a0.so.pg ? Object.keys(a0.so.pg).join(',') : '(none)');
-        console.log('duAn.kv[0].so tr keys:', a0.so && a0.so.tr ? Object.keys(a0.so.tr).join(',') : '(none)');
-        console.log('duAn.kv[0] top keys:', Object.keys(a0).join(','));
-      }
-      if (region.sis) {
-        console.log('sis top keys:', Object.keys(region.sis).join(','));
-        const sh = region.sis.shops || [];
-        console.log('sis shops count:', sh.length);
-        if (sh[0]) { const {pg, ...meta} = sh[0]; console.log('sis shop meta keys:', Object.keys(meta).join(','), '| pg[0] keys:', pg && pg[0] ? Object.keys(pg[0]).join(',') : '(none)'); }
-        const byKv = {}; for (const s of sh) { const k = s.kv || '?'; (byKv[k] = byKv[k] || { shops: 0, pg: 0 }); byKv[k].shops++; byKv[k].pg += (s.pg || []).length; }
-        console.log('sis theo kv:', JSON.stringify(byKv));
-        const nhoms = [...new Set(sh.map(s => s.nhom))]; console.log('sis nhom:', nhoms.join(','));
-      }
-    } else {
-      console.log('CHƯA parse được region từ RPC.');
+    if (!region) throw new Error('Không đọc được dữ liệu vùng (duAn/sis) sau đăng nhập');
+    const month = region.ky;
+    if (!month) throw new Error('Không nhận diện được kỳ');
+    const now = new Date().toISOString();
+    const CODE2NAME = { VINH: 'VINH', HANOI: 'HÀ NỘI', QUANGNINH: 'QUẢNG NINH', THANHHOA: 'THANH HÓA' };
+
+    // Dự án 15–31/12: duAn.kv.*.so là số TỔNG HỢP (không có dữ liệu cá nhân)
+    let duanData = null;
+    if (region.duAn) {
+      const d = region.duAn;
+      const areas = Object.entries(d.kv || {}).map(([code, o]) => ({ area: CODE2NAME[code] || o.ten || code, pg: (o.so && o.so.pg) || null, tr: (o.so && o.so.tr) || null }));
+      duanData = { meta: { ten: d.ten, tu: d.tu, den: d.den, soNgay: n(d.soNgay), daQua: n(d.daQua), target: d.target || null, tuyen: d.tuyen || [] }, areas };
     }
-    console.log(dump.loggedIn ? 'ĐĂNG NHẬP KHU VỰC OK — đã thấy tab vùng.' : 'CHƯA thấy tab vùng.');
+
+    // Shop in shop: CHỈ gộp theo khu vực (và nhóm), TUYỆT ĐỐI không lưu tên/tài khoản cá nhân
+    let sisData = null;
+    if (region.sis && Array.isArray(region.sis.shops)) {
+      const FLD = ['v', 'oppo', 'views', 'like', 'cmt', 'share', 'dat', 'cho'];
+      const blank = area => ({ area, shops: 0, pg: 0, ...Object.fromEntries(FLD.map(f => [f, 0])) });
+      const byKv = {}, tot = blank('MB2');
+      for (const s of region.sis.shops) {
+        const k = s.kv || '?'; const a = byKv[k] || (byKv[k] = blank(k));
+        a.shops++; tot.shops++;
+        for (const p of (s.pg || [])) { a.pg++; tot.pg++; for (const f of FLD) { a[f] += n(p[f]); tot[f] += n(p[f]); } }
+      }
+      sisData = { totals: tot, areas: Object.values(byKv), nhom: [...new Set(region.sis.shops.map(s => s.nhom))].filter(Boolean) };
+    }
+
+    const tabs = [];
+    if (duanData) tabs.push({ month, tab: 'duan', data: duanData, updated_at: now });
+    if (sisData) tabs.push({ month, tab: 'sis', data: sisData, updated_at: now });
+    if (!tabs.length) throw new Error('Không trích được tab duan/sis');
+    await upsert(SB_URL, SB_KEY, 'mb2_ocs_tabs', 'month,tab', tabs);
+    console.log(`OCS khu vực ${month}: duan ${duanData ? duanData.areas.length + ' khu vực' : '-'}, sis ${sisData ? sisData.totals.shops + ' shop/' + sisData.totals.pg + ' PG' : '-'}. Đã ghi ${tabs.length} tab vào mb2_ocs_tabs.`);
   } finally { await b.close(); }
+}
+
+async function upsert(SB_URL, SB_KEY, table, conflict, rows) {
+  const res = await fetch(`${SB_URL}/rest/v1/${table}?on_conflict=${conflict}`, {
+    method: 'POST',
+    headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify(rows),
+  });
+  if (!res.ok) throw new Error(`Supabase ${table} lỗi ${res.status}: ${(await res.text()).slice(0, 300)}`);
 }
 
 run().catch(e => { console.error('THẤT BẠI:', e.message); process.exit(1); });
