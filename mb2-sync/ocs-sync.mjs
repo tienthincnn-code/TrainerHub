@@ -85,6 +85,7 @@ async function scrape() {
             xuHuongNgay: (D.xuHuongVideoNgay && D.xuHuongVideoNgay.theoNgay) ? D.xuHuongVideoNgay.theoNgay.map(x => ({ ngay: x.ngay, soVideo: x.soVideo, views: x.views, tuongTac: x.tuongTac, videoOppo: x.videoOppo, viewsOppo: x.viewsOppo })) : [],
             soSanhMien: (D.soSanhMienKhuVucThangNay && D.soSanhMienKhuVucThangNay.theoMien) ? D.soSanhMienKhuVucThangNay.theoMien.map(x => ({ nhan: x.nhan, video: x.video, views: x.views, tuongTac: x.tuongTac, tuongTacPct: x.tuongTacPct, soKenh: x.soKenh, follower: x.follower })) : [],
             phuVideo: (() => { const p = mb2Of(D.phuVideo && D.phuVideo.theoMien); return p ? { soVideo: p.soVideo, tongView: p.tongView, trungVi: p.trungVi, trungBinh: p.trungBinh, duoiNguong: p.duoiNguong, duoiNguongPct: p.duoiNguongPct, soVideoTop1: p.soVideoTop1, top1Chiem: p.top1Chiem } : null; })(),
+            lichSu: (D.lichSuThang && Array.isArray(D.lichSuThang.thang)) ? D.lichSuThang.thang.map(m => { const q = mb2Of(m.theoMien) || {}; return { thang: m.thang, soVideo: q.soVideo, views: q.views, tuongTac: q.tuongTac, tuongTacPct: q.tyLeTuongTacPct, datKPI: q.datKPI, tongKPI: q.tongKPI, tyLeDatPct: q.tyLeDatPct, tienDoPct: q.tienDoPct, videoOppo: q.videoOppo }; }) : [],
             // Tab Năng lực PG
             bacFollower: (D.bacFollowerTheoMien && D.bacFollowerTheoMien.MB2) || null,
             trangThaiKenh: D.theoTrangThaiKenh || null,
@@ -164,6 +165,7 @@ async function main() {
     xuHuongNgay: d.xuHuongNgay,
     soSanhMien: d.soSanhMien,
     phuVideo: d.phuVideo,
+    lichSu: d.lichSu,
   });
   putTab('nangluc', { bacFollower: d.bacFollower, trangThaiKenh: d.trangThaiKenh, followerKy: d.followerKy });
   // Chỉ ghi sellout khi có dữ liệu — tránh đè số cũ bằng rỗng khi theoSP chưa về kịp
