@@ -95,8 +95,8 @@ async function scrape() {
       }
     }
     if (!data) throw new Error('Không đọc được dữ liệu OCS (object DATA chưa sẵn sàng)');
-    // theoSP (Sell-out) đến qua response mạng, có thể sau khi DATA sẵn sàng — chờ thêm tối đa ~20s
-    for (let i = 0; i < 10 && !theoSP; i++) await pg.waitForTimeout(2000);
+    // theoSP (Sell-out) đến qua response mạng, có thể sau khi DATA sẵn sàng — chờ thêm tối đa ~40s
+    for (let i = 0; i < 20 && !theoSP; i++) await pg.waitForTimeout(2000);
     // Sell-out: tất cả sản phẩm trong theoSP (reno17, reno16, findx10, a7pro), lọc MB2
     let sellout = null;
     if (theoSP) {
@@ -166,7 +166,8 @@ async function main() {
     phuVideo: d.phuVideo,
   });
   putTab('nangluc', { bacFollower: d.bacFollower, trangThaiKenh: d.trangThaiKenh, followerKy: d.followerKy });
-  putTab('sellout', d.sellout || { products: [] });
+  // Chỉ ghi sellout khi có dữ liệu — tránh đè số cũ bằng rỗng khi theoSP chưa về kịp
+  if (d.sellout && d.sellout.products && d.sellout.products.length) putTab('sellout', d.sellout);
 
   console.log(`OCS ${month} (${MODE}): KPI ${kpi.length}, tiến độ ${prog.length}, tabs ${tabs.length} (sell-out ${d.sellout && d.sellout.tot ? 'có' : 'chưa'}).`);
   if (!kpi.length) throw new Error('Không trích được KPI nào');
