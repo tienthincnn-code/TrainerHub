@@ -58,24 +58,37 @@ async function scrape() {
             return r ? r.soLuong : 0;
           };
           const mct = (D.theoMienChiTiet || []).find(x => x.nhan === 'MB2');
+          const mb2Of = (arr) => (Array.isArray(arr) ? (arr.find(x => x.nhan === 'MB2') || null) : null);
+          const MB2AREAS = ['HÀ NỘI', 'QUẢNG NINH', 'VINH', 'THANH HÓA'];
           return {
             ky: D.kyXem,
             // KPI + tiến độ (cột riêng)
             kpiTot: mien(D.chiHoTro), kpiAreas: areasOf(D.chiHoTro),
             progTot: mien(D.nhomCanThiep), progAreas: areasOf(D.nhomCanThiep),
+            progNhom: (D.nhomCanThiep && D.nhomCanThiep.nhom) ? D.nhomCanThiep.nhom.map(x => ({ nhan: x.nhan, moTa: x.moTa, canThiep: x.canThiep, soLuong: x.soLuong })) : [],
             // Tab Tổng quan khu vực
             doPhuMien: D.doPhu ? D.doPhu.theoMien.find(x => x.nhan === 'MB2') : null,
-            doPhuAreas: D.doPhu ? (D.doPhu.theoKhuVuc || []).filter(x => x.mien === 'MB2').map(x => ({ nhan: x.nhan, tyLePhuPct: x.tyLePhuPct, coKenhPG: x.coKenhPG, dangLam: x.dangLam })) : [],
+            doPhuTrung: D.doPhu ? D.doPhu.soTrungKenh : 0,
+            doPhuAreas: D.doPhu ? (D.doPhu.theoKhuVuc || []).filter(x => x.mien === 'MB2').map(x => ({ nhan: x.nhan, tyLePhuPct: x.tyLePhuPct, coKenhPG: x.coKenhPG, dangLam: x.dangLam, chuaCoKenh: x.soLuong })) : [],
+            doPhuLyDo: (D.doPhu && D.doPhu.theoLyDo) ? D.doPhu.theoLyDo.map(x => ({ nhan: x.nhan, soLuong: x.soLuong })) : [],
+            cbTheoLoai: (D.canhBaoKhongCoVideo && D.canhBaoKhongCoVideo.theoLoai) ? D.canhBaoKhongCoVideo.theoLoai.map(x => ({ nhan: x.nhan, soLuong: x.soLuong })) : [],
+            cbTong: D.canhBaoKhongCoVideo ? { tongSo: D.canhBaoKhongCoVideo.tongSo, tongChuaCoVideo: D.canhBaoKhongCoVideo.tongChuaCoVideo, ngoaiDanhSach: D.canhBaoKhongCoVideo.ngoaiDanhSach } : null,
             chuaDangKy: cbMien('chuaDangTrongKy'),
             chuaTungDang: cbMien('chuaTungDang'),
-            doiSoat: D.doiSoatNoiBo ? { soPhep: D.doiSoatNoiBo.soPhep, soDat: D.doiSoatNoiBo.soDat, dat: D.doiSoatNoiBo.dat } : null,
+            doiSoat: D.doiSoatNoiBo ? { soPhep: D.doiSoatNoiBo.soPhep, soDat: D.doiSoatNoiBo.soDat, dat: D.doiSoatNoiBo.dat, phep: D.doiSoatNoiBo.phep, loi: D.doiSoatNoiBo.loi } : null,
+            cbArea: (() => { const o = D.canhBaoTheoKhuVuc || {}; return MB2AREAS.filter(k => o[k]).map(k => ({ area: k, canKiemTra: o[k].canKiemTra, chuaCoVideo: o[k].chuaCoVideo })); })(),
             // Tab Hiệu quả nội dung
             hieuTot: (D.theoMien || []).find(x => x.nhan === 'MB2'),
-            hieuAreas: mct ? (mct.khuVuc || []).map(x => ({ nhan: x.nhan, views: x.views, likes: x.likes, comments: x.comments, shares: x.shares, video: x.video, soKenh: x.soKenh, tuongTacPct: x.tuongTacPct, coVideo: x.coVideoThangNay })) : [],
+            hieuAreas: mct ? (mct.khuVuc || []).map(x => ({ nhan: x.nhan, views: x.views, likes: x.likes, comments: x.comments, shares: x.shares, video: x.video, soKenh: x.soKenh, follower: x.follower, tuongTac: x.tuongTac, tuongTacPct: x.tuongTacPct, likePerFollower: x.likePerFollower, tienDoPct: x.tienDoPct, datMucTieu: x.datMucTieu, coVideo: x.coVideoThangNay })) : [],
             tuongTacNguoi: D.tuongTacNguoi || null,
+            topHashtag: (D.topHashtag || []).slice(0, 10).map(x => ({ hashtag: x.hashtag, soVideo: x.soVideo, views: x.views, tongTuongTac: x.tongTuongTac, hang: x.hang, chiOppo: x.chiOppo })),
+            xuHuongNgay: (D.xuHuongVideoNgay && D.xuHuongVideoNgay.theoNgay) ? D.xuHuongVideoNgay.theoNgay.map(x => ({ ngay: x.ngay, soVideo: x.soVideo, views: x.views, tuongTac: x.tuongTac, videoOppo: x.videoOppo, viewsOppo: x.viewsOppo })) : [],
+            soSanhMien: (D.soSanhMienKhuVucThangNay && D.soSanhMienKhuVucThangNay.theoMien) ? D.soSanhMienKhuVucThangNay.theoMien.map(x => ({ nhan: x.nhan, video: x.video, views: x.views, tuongTac: x.tuongTac, tuongTacPct: x.tuongTacPct, soKenh: x.soKenh, follower: x.follower })) : [],
+            phuVideo: (() => { const p = mb2Of(D.phuVideo && D.phuVideo.theoMien); return p ? { soVideo: p.soVideo, tongView: p.tongView, trungVi: p.trungVi, trungBinh: p.trungBinh, duoiNguong: p.duoiNguong, duoiNguongPct: p.duoiNguongPct, soVideoTop1: p.soVideoTop1, top1Chiem: p.top1Chiem } : null; })(),
             // Tab Năng lực PG
             bacFollower: (D.bacFollowerTheoMien && D.bacFollowerTheoMien.MB2) || null,
             trangThaiKenh: D.theoTrangThaiKenh || null,
+            followerKy: (() => { const p = mb2Of(D.followerKy && D.followerKy.theoMien); return p ? { soKenh: p.soKenh, thieuSo: p.thieuSo, dau: p.dau, cuoi: p.cuoi, tangRong: p.tangRong, tang: p.tang, giam: p.giam, dungYen: p.dungYen, satMoc: p.satMoc, tyLeTangPct: p.tyLeTangPct } : null; })(),
           };
         }).catch(() => null);
         if (d) { data = d; break; }
@@ -84,13 +97,18 @@ async function scrape() {
     if (!data) throw new Error('Không đọc được dữ liệu OCS (object DATA chưa sẵn sàng)');
     // theoSP (Sell-out) đến qua response mạng, có thể sau khi DATA sẵn sàng — chờ thêm tối đa ~20s
     for (let i = 0; i < 10 && !theoSP; i++) await pg.waitForTimeout(2000);
-    // Sell-out: lọc MB2 từ theoSP.reno17
+    // Sell-out: tất cả sản phẩm trong theoSP (reno17, reno16, findx10, a7pro), lọc MB2
     let sellout = null;
-    if (theoSP && theoSP.reno17) {
-      const r = theoSP.reno17;
-      const mb2 = (r.theoMien || []).find(x => x.nhan === 'MB2') || null;
-      const areas = (r.theoKhuVuc || []).filter(x => x.mien === 'MB2').map(x => ({ nhan: x.nhan, nguoi: x.nguoi, video: x.video, views: x.views, tuongTac: x.tuongTac, tuongTacPct: x.tuongTacPct }));
-      sellout = { tot: mb2, areas };
+    if (theoSP) {
+      const PRODS = [['reno17', 'Reno17'], ['reno16', 'Reno16'], ['findx10', 'Find X10'], ['a7pro', 'A7 Pro']];
+      const items = [];
+      for (const [key, label] of PRODS) {
+        const r = theoSP[key]; if (!r) continue;
+        const mb2 = (r.theoMien || []).find(x => x.nhan === 'MB2') || null;
+        const areas = (r.theoKhuVuc || []).filter(x => x.mien === 'MB2').map(x => ({ nhan: x.nhan, nguoi: n(x.nguoi), video: n(x.video), views: n(x.views), tuongTac: n(x.tuongTac), tuongTacPct: x.tuongTacPct }));
+        if (mb2 || areas.length) items.push({ key, label, tot: mb2 ? { nguoi: n(mb2.nguoi), video: n(mb2.video), views: n(mb2.views), tuongTac: n(mb2.tuongTac), tuongTacPct: mb2.tuongTacPct, trungVi: n(mb2.trungVi) } : null, areas });
+      }
+      if (items.length) sellout = { products: items };
     }
     data.sellout = sellout;
     return data;
@@ -129,18 +147,26 @@ async function main() {
   const tabs = [];
   const putTab = (tab, payload) => tabs.push({ month, tab, data: payload, updated_at: now });
   putTab('tongquan', {
-    phu: d.doPhuMien ? { coKenh: n(d.doPhuMien.coKenh), coKenhPG: n(d.doPhuMien.coKenhPG), chuaCoKenh: n(d.doPhuMien.chuaCoKenh), dangLam: n(d.doPhuMien.dangLam), tyLePhuPct: d.doPhuMien.tyLePhuPct } : null,
+    phu: d.doPhuMien ? { coKenh: n(d.doPhuMien.coKenh), coKenhPG: n(d.doPhuMien.coKenhPG), chuaCoKenh: n(d.doPhuMien.chuaCoKenh), dangLam: n(d.doPhuMien.dangLam), tyLePhuPct: d.doPhuMien.tyLePhuPct, soTrungKenh: n(d.doPhuTrung) } : null,
     phuAreas: d.doPhuAreas,
+    lyDo: d.doPhuLyDo,
+    cbTheoLoai: d.cbTheoLoai,
+    cbTong: d.cbTong,
     chuaDangKy: n(d.chuaDangKy), chuaTungDang: n(d.chuaTungDang),
     doiSoat: d.doiSoat,
   });
+  putTab('tiendo', { nhom: d.progNhom, canhBaoAreas: d.cbArea });
   putTab('hieuqua', {
-    tot: d.hieuTot ? { views: n(d.hieuTot.views), likes: n(d.hieuTot.likes), comments: n(d.hieuTot.comments), shares: n(d.hieuTot.shares), tuongTac: n(d.hieuTot.tuongTac), video: n(d.hieuTot.video), follower: n(d.hieuTot.follower), soKenh: n(d.hieuTot.soKenh), tuongTacPct: d.hieuTot.tuongTacPct, coVideo: n(d.hieuTot.coVideoThangNay) } : null,
+    tot: d.hieuTot ? { views: n(d.hieuTot.views), likes: n(d.hieuTot.likes), comments: n(d.hieuTot.comments), shares: n(d.hieuTot.shares), tuongTac: n(d.hieuTot.tuongTac), video: n(d.hieuTot.video), follower: n(d.hieuTot.follower), soKenh: n(d.hieuTot.soKenh), tuongTacPct: d.hieuTot.tuongTacPct, coVideo: n(d.hieuTot.coVideoThangNay), likePerFollower: d.hieuTot.likePerFollower, khongVideo: n(d.hieuTot.khongVideoThangNay), tienDoPct: d.hieuTot.tienDoPct, datMucTieu: n(d.hieuTot.datMucTieu) } : null,
     areas: d.hieuAreas,
     phanBoTuongTac: d.tuongTacNguoi,
+    topHashtag: d.topHashtag,
+    xuHuongNgay: d.xuHuongNgay,
+    soSanhMien: d.soSanhMien,
+    phuVideo: d.phuVideo,
   });
-  putTab('nangluc', { bacFollower: d.bacFollower, trangThaiKenh: d.trangThaiKenh });
-  putTab('sellout', d.sellout || { tot: null, areas: [] });
+  putTab('nangluc', { bacFollower: d.bacFollower, trangThaiKenh: d.trangThaiKenh, followerKy: d.followerKy });
+  putTab('sellout', d.sellout || { products: [] });
 
   console.log(`OCS ${month} (${MODE}): KPI ${kpi.length}, tiến độ ${prog.length}, tabs ${tabs.length} (sell-out ${d.sellout && d.sellout.tot ? 'có' : 'chưa'}).`);
   if (!kpi.length) throw new Error('Không trích được KPI nào');
